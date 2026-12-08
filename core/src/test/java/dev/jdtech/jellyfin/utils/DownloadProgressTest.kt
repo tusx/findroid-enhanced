@@ -43,12 +43,32 @@ class DownloadProgressTest {
     }
 
     @Test
-    fun pausedAndStalledDownloadsDoNotKeepAnOldEta() {
+    fun batchedByteUpdatesDoNotAlternateBetweenSpeedAndZero() {
+        val estimator = DownloadRateEstimator()
+        estimator.sample(0, 10000, 1000, true)
+        assertTrue(estimator.sample(1000, 10000, 2000, true).first!! > 0L)
+        assertTrue(estimator.sample(1000, 10000, 3000, true).first!! > 0L)
+        assertTrue(estimator.sample(2000, 10000, 4000, true).first!! > 0L)
+        assertTrue(estimator.sample(2000, 10000, 5000, true).first!! > 0L)
+    }
+
+    @Test
+    fun aSustainedStallEventuallyShowsZeroAndNoEta() {
         val estimator = DownloadRateEstimator()
         estimator.sample(0, 10000, 1000, true)
         estimator.sample(1000, 10000, 2000, true)
-        assertEquals(0L to null, estimator.sample(1000, 10000, 3000, true))
-        assertEquals(null to null, estimator.sample(1000, 10000, 4000, false))
+        assertTrue(estimator.sample(1000, 10000, 3000, true).first!! > 0L)
+        assertEquals(0L to null, estimator.sample(1000, 10000, 8000, true))
+    }
+
+    @Test
+    fun pausingClearsTheSpeedImmediatelyAndResumeStartsFresh() {
+        val estimator = DownloadRateEstimator()
+        estimator.sample(0, 10000, 1000, true)
+        estimator.sample(1000, 10000, 2000, true)
+        assertEquals(null to null, estimator.sample(1000, 10000, 3000, false))
+        assertEquals(null to null, estimator.sample(1000, 10000, 4000, true))
+        assertEquals(1000L, estimator.sample(2000, 10000, 5000, true).first)
     }
 
     @Test

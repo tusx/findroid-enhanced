@@ -120,4 +120,16 @@
     <string name="download_queue_waiting">Queued</string>
     <string name="download_queue_empty">No downloadable episodes</string>
     <string name="download_transfer_error">Download failed (code %1$d)</string>
+    <string name="season_download_progress">Season download</string>
+    <string name="current_download_progress">%1$d%% of current episode</string>
+    <string name="cancel_season_download">Cancel season download?</string>
+    <string name="cancel_season_download_message">Completed episodes will stay saved. Unfinished downloads in this season will be cancelled and their partial files removed.</string>
+    <string name="keep_downloading">Keep downloading</string>
+    <string name="download_complete">Downloaded</string>
+    <string name="startup_connection_title">Use Offline Mode?</string>
+    <string name="startup_connection_no_network">There is no network connection. You can open your downloaded videos in Offline Mode.</string>
+    <string name="startup_connection_server">Could not connect using your saved Jellyfin server and login. Would you like to use your downloaded videos offline?</string>
+    <string name="startup_use_offline">Use Offline Mode</string>
+    <string name="startup_retry">Retry</string>
+    <string name="startup_continue_online">Continue online</string>
 </resources>

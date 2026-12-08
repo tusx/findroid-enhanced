@@ -1,3 +1,26 @@
+# Findroid Enhanced
+
+An experimental fork of [Findroid](https://github.com/jarnedemeulemeester/findroid), focused on download progress and offline access.
+
+## Changes in this fork
+
+- Downloaded and total size, percentage, smoothed speed, and estimated time remaining.
+- A persistent queue for downloading a season one episode at a time.
+- Live season progress, episode thumbnail progress bars, and distinct downloaded and watched icons.
+- Season cancellation with confirmation: completed episodes remain saved and unfinished files are removed.
+- Local download browsing and playback without fetching item details from the server.
+- An optional Offline Mode prompt when the app initially launches with a saved login and cannot connect. Connection loss during an existing session keeps the existing behavior.
+
+Debug builds use the separate **Findroid Test** app identity. The download engine remains Android DownloadManager; manual download pause/resume is not included. Folder selection, readable download filenames, download quality selection, and automatic playback recovery are not implemented.
+
+## Validation
+
+The phone Libre debug APK builds successfully, and 22 core unit tests pass. Live device checks cover progress, season queue completion, cancellation cleanup, local-player loading in the app's Offline Mode, and distinct status icons. Testing with both network connections disabled, startup connection failure, and queue recovery across restarts is still pending. This is an experimental build, not a stable release.
+
+The upstream project documentation, credits, and licensing information follow. Store links below refer to the upstream app.
+
+## Upstream Findroid
+
 ![Findroid banner](images/findroid-banner.png)
 
 # Findroid

@@ -30,6 +30,8 @@ fun Resources.dip(px: Int) = (px * displayMetrics.density).toInt()
 
 fun Activity.restart() {
     val intent = Intent(this, this::class.java)
+    // An in-app settings restart is not a new user launch.
+    intent.putExtra("skipStartupConnectionCheck", true)
     intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
     startActivity(intent)
 }

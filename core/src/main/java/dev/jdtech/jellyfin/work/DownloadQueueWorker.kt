@@ -193,6 +193,13 @@ constructor(
                         preferences,
                         WorkManager.getInstance(context),
                         row.serverId,
+                        isCancelled = {
+                            val current =
+                                database.getDownloadQueueEntry(row.serverId, row.userId, row.itemId)
+                            current == null ||
+                                current.state == DownloadQueueEntry.CANCELLED ||
+                                current.createdAt != row.createdAt
+                        },
                     )
                 val (id, error) = downloader.downloadItem(item, source.id, row.storageIndex)
                 if (id == -1L) {

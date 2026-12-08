@@ -46,6 +46,7 @@ class DownloaderImpl(
     private val appPreferences: AppPreferences,
     private val workManager: WorkManager,
     private val downloadServerId: String? = null,
+    private val isCancelled: suspend () -> Boolean = { false },
 ) : Downloader {
     private val downloadManager = context.getSystemService(DownloadManager::class.java)
 
@@ -152,6 +153,10 @@ class DownloaderImpl(
                 }
             }
 
+            if (isCancelled()) {
+                deleteItem(item, sourceDto.toFindroidSource(database))
+                return@coroutineScope Pair(-1L, UiText.StringResource(CoreR.string.cancel_download))
+            }
             File(path.path.orEmpty()).parentFile?.mkdirs()
             val downloadId = downloadManager.enqueue(request)
             startedDownloadId = downloadId

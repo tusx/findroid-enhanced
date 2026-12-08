@@ -1,18 +1,29 @@
 package dev.jdtech.jellyfin.film.presentation.season
 
+import android.app.DownloadManager
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderState
+import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.models.DownloadQueueEntry
+import dev.jdtech.jellyfin.models.UiText
 import dev.jdtech.jellyfin.repository.JellyfinRepository
 import dev.jdtech.jellyfin.repository.JellyfinRepositoryOfflineImpl
 import dev.jdtech.jellyfin.utils.DownloadQueue
+import dev.jdtech.jellyfin.utils.DownloadRateEstimator
+import dev.jdtech.jellyfin.utils.Downloader
+import java.io.File
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.api.ItemFields
 
 @HiltViewModel
@@ -22,6 +33,8 @@ constructor(
     private val repository: JellyfinRepository,
     private val offlineRepository: JellyfinRepositoryOfflineImpl,
     private val queue: DownloadQueue,
+    private val downloader: Downloader,
+    private val database: ServerDatabaseDao,
 ) : ViewModel() {
     private var useLocalData = false
     private val itemRepository: JellyfinRepository
@@ -30,19 +43,95 @@ constructor(
     private val _state = MutableStateFlow(SeasonState())
     val state = _state.asStateFlow()
 
+    private val rates = mutableMapOf<Pair<UUID, Long?>, DownloadRateEstimator>()
+
     init {
         viewModelScope.launch {
             while (true) {
                 if (::seasonId.isInitialized) {
-                    _state.value =
-                        _state.value.copy(
-                            queueEntries = queue.entries().filter { it.seasonId == seasonId },
-                        )
+                    try {
+                        refreshDownloads()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        _state.update { it.copy(queueError = e.localizedMessage) }
+                    }
                 }
                 delay(1000)
             }
         }
     }
+
+    private suspend fun refreshDownloads() =
+        withContext(Dispatchers.IO) {
+            val rows = queue.entries().filter { it.seasonId == seasonId }
+            val episodeIds = _state.value.episodes.map { it.id }
+            val sources = episodeIds.associateWith { database.getSources(it) }
+            val completed =
+                sources
+                    .filterValues { items ->
+                        items.any {
+                            !it.path.endsWith(".download") &&
+                                File(it.path).isFile &&
+                                File(it.path).length() > 0L
+                        }
+                    }
+                    .keys
+            val states = mutableMapOf<UUID, DownloaderState>()
+            rows
+                .filter {
+                    it.itemId !in completed &&
+                        it.state in
+                            listOf(
+                                DownloadQueueEntry.QUEUED,
+                                DownloadQueueEntry.RUNNING,
+                                DownloadQueueEntry.FAILED,
+                            )
+                }
+                .forEach { row ->
+                    val id =
+                        row.downloadId
+                            ?: sources[row.itemId]
+                                ?.firstOrNull { it.path.endsWith(".download") }
+                                ?.downloadId
+                    val progress = id?.let { downloader.getProgress(it) }
+                    val (speed, eta) =
+                        rates
+                            .getOrPut(row.itemId to id) { DownloadRateEstimator() }
+                            .sample(
+                                progress?.bytesDownloaded ?: 0L,
+                                progress?.totalBytes,
+                                SystemClock.elapsedRealtime(),
+                                progress?.status == DownloadManager.STATUS_RUNNING,
+                            )
+                    val status =
+                        when {
+                            row.state == DownloadQueueEntry.FAILED -> DownloadManager.STATUS_FAILED
+                            progress != null -> progress.status
+                            else -> DownloadManager.STATUS_PENDING
+                        }
+                    states[row.itemId] =
+                        DownloaderState(
+                            status = status,
+                            progress = progress?.fraction ?: 0f,
+                            progressKnown = progress?.fraction != null,
+                            bytesDownloaded = progress?.bytesDownloaded ?: 0L,
+                            totalBytes = progress?.totalBytes,
+                            bytesPerSecond = speed,
+                            etaSeconds = eta,
+                            errorText = row.error?.let { UiText.DynamicString(it) },
+                        )
+                }
+            val visible = states.keys
+            rates.keys.removeAll { it.first !in visible }
+            _state.update {
+                it.copy(
+                    queueEntries = rows,
+                    episodeDownloads = states,
+                    downloadedEpisodeIds = completed,
+                )
+            }
+        }
 
     lateinit var seasonId: UUID
 
@@ -73,6 +162,7 @@ constructor(
                     _state.value = _state.value.copy(isQueuing = true, queueError = null)
                     try {
                         queue.enqueue(_state.value.episodes, action.storageIndex)
+                        refreshDownloads()
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {

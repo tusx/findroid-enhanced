@@ -49,13 +49,13 @@ import dev.jdtech.jellyfin.film.presentation.season.SeasonState
 import dev.jdtech.jellyfin.film.presentation.season.SeasonViewModel
 import dev.jdtech.jellyfin.models.DownloadQueueEntry
 import dev.jdtech.jellyfin.models.FindroidItem
-import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.presentation.film.components.Direction
 import dev.jdtech.jellyfin.presentation.film.components.EpisodeCard
 import dev.jdtech.jellyfin.presentation.film.components.ItemButtonsBar
 import dev.jdtech.jellyfin.presentation.film.components.ItemHeader
 import dev.jdtech.jellyfin.presentation.film.components.ItemPoster
 import dev.jdtech.jellyfin.presentation.film.components.ItemTopBar
+import dev.jdtech.jellyfin.presentation.film.components.SeasonDownloaderCard
 import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
@@ -109,6 +109,29 @@ private fun SeasonScreenLayout(
 ) {
     val context = LocalContext.current
     var selectStorage by remember { mutableStateOf(false) }
+    var confirmCancel by remember { mutableStateOf(false) }
+    if (confirmCancel) {
+        AlertDialog(
+            onDismissRequest = { confirmCancel = false },
+            title = { Text(stringResource(CoreR.string.cancel_season_download)) },
+            text = { Text(stringResource(CoreR.string.cancel_season_download_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmCancel = false
+                        onAction(SeasonAction.CancelDownloads)
+                    },
+                ) {
+                    Text(stringResource(CoreR.string.stop_download))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCancel = false }) {
+                    Text(stringResource(CoreR.string.keep_downloading))
+                }
+            },
+        )
+    }
     val locations = context.getExternalFilesDirs(null).withIndex().filter { it.value != null }
     if (selectStorage) {
         AlertDialog(
@@ -223,9 +246,20 @@ private fun SeasonScreenLayout(
                 }
                 item {
                     Column(modifier = Modifier.padding(start = paddingStart, end = paddingEnd)) {
-                        if (!offline) {
+                        if (state.hasActiveDownloads) {
+                            val current = state.currentEntry
+                            SeasonDownloaderCard(
+                                progress = state.downloadProgress,
+                                currentTitle = current?.title,
+                                current = current?.let { state.episodeDownloads[it.itemId] },
+                                onCancel = { confirmCancel = true },
+                            )
+                        } else if (
+                            !offline &&
+                                state.episodes.any { !it.missing && it.id !in state.completedIds }
+                        ) {
                             Button(
-                                enabled = !state.isQueuing && state.episodes.any { !it.missing },
+                                enabled = !state.isQueuing,
                                 onClick = {
                                     if (locations.size > 1) selectStorage = true
                                     else
@@ -239,40 +273,16 @@ private fun SeasonScreenLayout(
                                 Text(stringResource(CoreR.string.download_season))
                             }
                         }
-                        if (state.queueEntries.isNotEmpty()) {
-                            val completeIds =
-                                state.queueEntries
-                                    .filter { it.state == DownloadQueueEntry.COMPLETED }
-                                    .map { it.itemId }
-                                    .toSet()
-                            val completed =
-                                state.episodes.count { it.isDownloaded() || it.id in completeIds }
-                            Text(
-                                stringResource(
-                                    CoreR.string.download_queue_summary,
-                                    completed,
-                                    state.episodes.count { !it.missing },
-                                ),
-                            )
-                            if (
-                                state.queueEntries.any {
-                                    it.state in
-                                        listOf(
-                                            DownloadQueueEntry.QUEUED,
-                                            DownloadQueueEntry.RUNNING,
-                                        )
+                        val failed =
+                            state.queueEntries.filter { it.state == DownloadQueueEntry.FAILED }
+                        if (failed.isNotEmpty()) {
+                            failed
+                                .firstNotNullOfOrNull { it.error }
+                                ?.let {
+                                    Text(it, color = MaterialTheme.colorScheme.error)
                                 }
-                            ) {
-                                TextButton(onClick = { onAction(SeasonAction.CancelDownloads) }) {
-                                    Text(stringResource(CoreR.string.download_queue_cancel))
-                                }
-                            }
-                            if (state.queueEntries.any { it.state == DownloadQueueEntry.FAILED }) {
-                                TextButton(
-                                    onClick = { onAction(SeasonAction.RetryFailedDownloads) },
-                                ) {
-                                    Text(stringResource(CoreR.string.download_queue_retry))
-                                }
+                            TextButton(onClick = { onAction(SeasonAction.RetryFailedDownloads) }) {
+                                Text(stringResource(CoreR.string.download_queue_retry))
                             }
                         }
                         state.queueError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -281,6 +291,8 @@ private fun SeasonScreenLayout(
                 items(items = state.episodes, key = { episode -> episode.id }) { episode ->
                     EpisodeCard(
                         episode = episode,
+                        downloadState = state.episodeDownloads[episode.id],
+                        downloaded = episode.id in state.completedIds,
                         onClick = { onAction(SeasonAction.NavigateToItem(episode)) },
                         modifier = Modifier.padding(start = paddingStart, end = paddingEnd),
                     )

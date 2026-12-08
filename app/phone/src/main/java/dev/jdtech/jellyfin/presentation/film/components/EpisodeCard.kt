@@ -1,5 +1,6 @@
 package dev.jdtech.jellyfin.presentation.film.components
 
+import android.app.DownloadManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,11 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.jdtech.jellyfin.core.presentation.downloader.DownloaderState
 import dev.jdtech.jellyfin.core.presentation.dummy.dummyEpisode
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.isDownloaded
@@ -32,7 +36,13 @@ import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
 
 @Composable
-fun EpisodeCard(episode: FindroidEpisode, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun EpisodeCard(
+    episode: FindroidEpisode,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    downloadState: DownloaderState? = null,
+    downloaded: Boolean = episode.isDownloaded(),
+) {
     val backgroundColor = MaterialTheme.colorScheme.background
 
     Row(
@@ -43,7 +53,7 @@ fun EpisodeCard(episode: FindroidEpisode, onClick: () -> Unit, modifier: Modifie
                 .clip(MaterialTheme.shapes.medium)
                 .clickable(onClick = onClick),
     ) {
-        Box {
+        Box(Modifier.fillMaxHeight().aspectRatio(1.77f)) {
             ItemPoster(
                 item = episode,
                 direction = Direction.HORIZONTAL,
@@ -53,8 +63,17 @@ fun EpisodeCard(episode: FindroidEpisode, onClick: () -> Unit, modifier: Modifie
                 modifier = Modifier.align(Alignment.TopEnd).padding(MaterialTheme.spacings.small),
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacings.small),
             ) {
-                if (episode.isDownloaded()) DownloadedBadge()
+                if (downloaded) DownloadedBadge()
                 if (episode.played) PlayedBadge()
+            }
+            if (!downloaded && downloadState?.isActive == true) {
+                val bar = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp)
+                if (
+                    downloadState.status == DownloadManager.STATUS_RUNNING &&
+                        !downloadState.progressKnown
+                )
+                    LinearProgressIndicator(modifier = bar)
+                else LinearProgressIndicator(progress = { downloadState.progress }, modifier = bar)
             }
         }
         Spacer(Modifier.width(MaterialTheme.spacings.default / 2))

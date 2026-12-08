@@ -85,41 +85,67 @@ constructor(
         count
     }
 
-    suspend fun cancel(item: FindroidItem) = mutex.withLock {
-        val row = entry(item.id) ?: return@withLock
-        database.putDownloadQueueEntry(row.copy(state = DownloadQueueEntry.CANCELLED))
-        val source = database.getSources(item.id).firstOrNull { it.path.endsWith(".download") }
-        val id = row.downloadId ?: source?.downloadId
-        if (id != null) downloader.cancelDownload(item, id)
+    suspend fun cancel(item: FindroidItem) {
+        cancelById(item.id)
+    }
+
+    private suspend fun preserveCompleted(row: DownloadQueueEntry): Boolean {
+        val sources = database.getSources(row.itemId)
+        val present = sources.any {
+            !it.path.endsWith(".download") &&
+                java.io.File(it.path).isFile &&
+                java.io.File(it.path).length() > 0L
+        }
+        val id = row.downloadId ?: sources.firstOrNull { it.path.endsWith(".download") }?.downloadId
+        if (present || (id != null && finalizeDownload(context, database, id))) {
+            database.getSources(row.itemId).forEach { source ->
+                cleanupIncompleteStreams(source.id)
+            }
+            database.putDownloadQueueEntry(
+                row.copy(state = DownloadQueueEntry.COMPLETED, error = null),
+            )
+            return true
+        }
+        return false
+    }
+
+    suspend fun cancelSeason(seasonId: UUID) = mutex.withLock {
+        entries()
+            .filter {
+                it.seasonId == seasonId &&
+                    it.state in
+                        listOf(
+                            DownloadQueueEntry.QUEUED,
+                            DownloadQueueEntry.RUNNING,
+                            DownloadQueueEntry.FAILED,
+                            DownloadQueueEntry.COMPLETED,
+                        )
+            }
+            .forEach { row ->
+                if (!preserveCompleted(row)) {
+                    database.putDownloadQueueEntry(row.copy(state = DownloadQueueEntry.CANCELLED))
+                    cleanupIncomplete(row.itemId)
+                }
+            }
         schedule()
     }
 
-    suspend fun cancelSeason(seasonId: UUID) {
-        val rows =
-            entries().filter {
-                it.seasonId == seasonId &&
-                    it.state in listOf(DownloadQueueEntry.QUEUED, DownloadQueueEntry.RUNNING)
+    private suspend fun cleanupIncompleteStreams(sourceId: String) {
+        val manager = context.getSystemService(android.app.DownloadManager::class.java)
+        database
+            .getMediaStreamsBySourceId(sourceId)
+            .filter { it.path.endsWith(".download") }
+            .forEach { stream ->
+                val streamDownloadId = stream.downloadId
+                if (
+                    streamDownloadId != null &&
+                        finalizeDownload(context, database, streamDownloadId)
+                )
+                    return@forEach
+                stream.downloadId?.let { manager.remove(it) }
+                java.io.File(stream.path).delete()
+                database.deleteMediaStream(stream.id)
             }
-        rows.forEach { row ->
-            database.putDownloadQueueEntry(row.copy(state = DownloadQueueEntry.CANCELLED))
-            val source =
-                database.getSources(row.itemId).firstOrNull { it.path.endsWith(".download") }
-            val id = row.downloadId ?: source?.downloadId
-            if (id != null) {
-                val manager = context.getSystemService(android.app.DownloadManager::class.java)
-                manager.remove(id)
-                source?.let {
-                    java.io.File(it.path).delete()
-                    database.getMediaStreamsBySourceId(it.id).forEach { stream ->
-                        stream.downloadId?.let { streamId -> manager.remove(streamId) }
-                        java.io.File(stream.path).delete()
-                    }
-                    database.deleteMediaStreamsBySourceId(it.id)
-                    database.deleteSource(it.id)
-                }
-            }
-        }
-        schedule()
     }
 
     private suspend fun cleanupIncomplete(itemId: UUID) {
@@ -128,6 +154,13 @@ constructor(
             .getSources(itemId)
             .filter { it.path.endsWith(".download") }
             .forEach { source ->
+                // A completion broadcast may race with the user's cancel action.
+                val sourceDownloadId = source.downloadId
+                if (
+                    sourceDownloadId != null &&
+                        finalizeDownload(context, database, sourceDownloadId)
+                )
+                    return@forEach
                 source.downloadId?.let { manager.remove(it) }
                 java.io.File(source.path).delete()
                 database.getMediaStreamsBySourceId(source.id).forEach { stream ->
@@ -141,6 +174,7 @@ constructor(
 
     suspend fun cancelById(itemId: UUID) = mutex.withLock {
         val row = entry(itemId) ?: return@withLock
+        if (preserveCompleted(row)) return@withLock
         database.putDownloadQueueEntry(row.copy(state = DownloadQueueEntry.CANCELLED))
         cleanupIncomplete(itemId)
         schedule()
