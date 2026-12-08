@@ -4,6 +4,12 @@ import dev.jdtech.jellyfin.models.FindroidItem
 import java.util.UUID
 
 sealed interface SeasonAction {
+    data class DownloadSeason(val storageIndex: Int = 0) : SeasonAction
+
+    data object CancelDownloads : SeasonAction
+
+    data object RetryFailedDownloads : SeasonAction
+
     data class Play(val startFromBeginning: Boolean = false) : SeasonAction
 
     data object MarkAsPlayed : SeasonAction

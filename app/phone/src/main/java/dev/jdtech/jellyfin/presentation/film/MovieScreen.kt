@@ -77,20 +77,20 @@ fun MovieScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val downloaderState by downloaderViewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(true) { viewModel.loadMovie(movieId = movieId) }
+    LaunchedEffect(true) { viewModel.loadMovie(movieId = movieId, localOnly = isOfflineMode) }
 
     LaunchedEffect(state.movie) { state.movie?.let { movie -> downloaderViewModel.update(movie) } }
 
     ObserveAsEvents(downloaderViewModel.events) { event ->
         when (event) {
             is DownloaderEvent.Successful -> {
-                viewModel.loadMovie(movieId = movieId)
+                viewModel.loadMovie(movieId = movieId, localOnly = isOfflineMode)
             }
             is DownloaderEvent.Deleted -> {
                 if (isOfflineMode) {
                     navigateBack()
                 } else {
-                    viewModel.loadMovie(movieId = movieId)
+                    viewModel.loadMovie(movieId = movieId, localOnly = isOfflineMode)
                 }
             }
         }
@@ -103,6 +103,7 @@ fun MovieScreen(
             when (action) {
                 is MovieAction.Play -> {
                     val intent = Intent(context, PlayerActivity::class.java)
+                    intent.putExtra("localOnly", isOfflineMode)
                     intent.putExtra("itemId", movieId.toString())
                     intent.putExtra("itemKind", BaseItemKind.MOVIE.serialName)
                     intent.putExtra("startFromBeginning", action.startFromBeginning)

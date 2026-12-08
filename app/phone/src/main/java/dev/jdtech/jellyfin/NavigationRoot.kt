@@ -17,6 +17,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -466,6 +467,7 @@ private fun EntryProviderScope<NavKey>.mainEntries(
                     navigateToItem(
                         navigator,
                         item,
+                        localOnly = true,
                     )
                 },
         )
@@ -494,67 +496,93 @@ private fun EntryProviderScope<NavKey>.mainEntries(
         )
     }
     entry<MovieRoute> { key ->
-        MovieScreen(
-            movieId = UUID.fromString(key.movieId),
-            navigateBack = dropUnlessResumed { navigator.goBack() },
-            navigateHome = dropUnlessResumed { navigator.navigateHome() },
-            navigateToPerson =
-                resumedAction { personId ->
-                    navigator.navigate(PersonRoute(personId = personId.toString()))
-                },
-        )
+        CompositionLocalProvider(
+            LocalOfflineMode provides (LocalOfflineMode.current || key.localOnly),
+        ) {
+            MovieScreen(
+                movieId = UUID.fromString(key.movieId),
+                navigateBack = dropUnlessResumed { navigator.goBack() },
+                navigateHome = dropUnlessResumed { navigator.navigateHome() },
+                navigateToPerson =
+                    resumedAction { personId ->
+                        navigator.navigate(PersonRoute(personId = personId.toString()))
+                    },
+            )
+        }
     }
+
     entry<ShowRoute> { key ->
-        ShowScreen(
-            showId = UUID.fromString(key.showId),
-            navigateBack = dropUnlessResumed { navigator.goBack() },
-            navigateHome = dropUnlessResumed { navigator.navigateHome() },
-            navigateToItem =
-                resumedAction { item ->
-                    navigateToItem(
-                        navigator,
-                        item,
-                    )
-                },
-            navigateToPerson =
-                resumedAction { personId ->
-                    navigator.navigate(PersonRoute(personId = personId.toString()))
-                },
-        )
+        CompositionLocalProvider(
+            LocalOfflineMode provides (LocalOfflineMode.current || key.localOnly),
+        ) {
+            ShowScreen(
+                showId = UUID.fromString(key.showId),
+                navigateBack = dropUnlessResumed { navigator.goBack() },
+                navigateHome = dropUnlessResumed { navigator.navigateHome() },
+                navigateToItem =
+                    resumedAction { item ->
+                        navigateToItem(
+                            navigator,
+                            item,
+                            localOnly = key.localOnly,
+                        )
+                    },
+                navigateToPerson =
+                    resumedAction { personId ->
+                        navigator.navigate(PersonRoute(personId = personId.toString()))
+                    },
+            )
+        }
     }
+
     entry<SeasonRoute> { key ->
-        SeasonScreen(
-            seasonId = UUID.fromString(key.seasonId),
-            navigateBack = dropUnlessResumed { navigator.goBack() },
-            navigateHome = dropUnlessResumed { navigator.navigateHome() },
-            navigateToItem =
-                resumedAction { item ->
-                    navigateToItem(
-                        navigator,
-                        item,
-                    )
-                },
-            navigateToSeries =
-                resumedAction { seriesId ->
-                    navigator.navigateOrReuse(ShowRoute(showId = seriesId.toString()))
-                },
-        )
+        CompositionLocalProvider(
+            LocalOfflineMode provides (LocalOfflineMode.current || key.localOnly),
+        ) {
+            SeasonScreen(
+                seasonId = UUID.fromString(key.seasonId),
+                navigateBack = dropUnlessResumed { navigator.goBack() },
+                navigateHome = dropUnlessResumed { navigator.navigateHome() },
+                navigateToItem =
+                    resumedAction { item ->
+                        navigateToItem(
+                            navigator,
+                            item,
+                            localOnly = key.localOnly,
+                        )
+                    },
+                navigateToSeries =
+                    resumedAction { seriesId ->
+                        navigator.navigateOrReuse(
+                            ShowRoute(showId = seriesId.toString(), localOnly = key.localOnly),
+                        )
+                    },
+            )
+        }
     }
+
     entry<EpisodeRoute> { key ->
-        EpisodeScreen(
-            episodeId = UUID.fromString(key.episodeId),
-            navigateBack = dropUnlessResumed { navigator.goBack() },
-            navigateHome = dropUnlessResumed { navigator.navigateHome() },
-            navigateToPerson =
-                resumedAction { personId ->
-                    navigator.navigate(PersonRoute(personId = personId.toString()))
-                },
-            navigateToSeason =
-                resumedAction { seasonId ->
-                    navigator.navigateOrReuse(SeasonRoute(seasonId = seasonId.toString()))
-                },
-        )
+        CompositionLocalProvider(
+            LocalOfflineMode provides (LocalOfflineMode.current || key.localOnly),
+        ) {
+            EpisodeScreen(
+                episodeId = UUID.fromString(key.episodeId),
+                navigateBack = dropUnlessResumed { navigator.goBack() },
+                navigateHome = dropUnlessResumed { navigator.navigateHome() },
+                navigateToPerson =
+                    resumedAction { personId ->
+                        navigator.navigate(PersonRoute(personId = personId.toString()))
+                    },
+                navigateToSeason =
+                    resumedAction { seasonId ->
+                        navigator.navigateOrReuse(
+                            SeasonRoute(seasonId = seasonId.toString(), localOnly = key.localOnly),
+                        )
+                    },
+            )
+        }
     }
+
     entry<PersonRoute> { key ->
         PersonScreen(
             personId = UUID.fromString(key.personId),
@@ -593,16 +621,20 @@ private fun EntryProviderScope<NavKey>.mainEntries(
     entry<AboutRoute> { AboutScreen(navigateBack = dropUnlessResumed { navigator.goBack() }) }
 }
 
-private fun navigateToItem(navigator: Navigator, item: FindroidItem) {
+private fun navigateToItem(navigator: Navigator, item: FindroidItem, localOnly: Boolean = false) {
     when (item) {
         is FindroidBoxSet ->
             navigator.navigate(
                 CollectionRoute(collectionId = item.id.toString(), collectionName = item.name),
             )
-        is FindroidMovie -> navigator.navigate(MovieRoute(movieId = item.id.toString()))
-        is FindroidShow -> navigator.navigate(ShowRoute(showId = item.id.toString()))
-        is FindroidSeason -> navigator.navigate(SeasonRoute(seasonId = item.id.toString()))
-        is FindroidEpisode -> navigator.navigate(EpisodeRoute(episodeId = item.id.toString()))
+        is FindroidMovie ->
+            navigator.navigate(MovieRoute(movieId = item.id.toString(), localOnly = localOnly))
+        is FindroidShow ->
+            navigator.navigate(ShowRoute(showId = item.id.toString(), localOnly = localOnly))
+        is FindroidSeason ->
+            navigator.navigate(SeasonRoute(seasonId = item.id.toString(), localOnly = localOnly))
+        is FindroidEpisode ->
+            navigator.navigate(EpisodeRoute(episodeId = item.id.toString(), localOnly = localOnly))
         is FindroidCollection ->
             navigator.navigate(
                 LibraryRoute(

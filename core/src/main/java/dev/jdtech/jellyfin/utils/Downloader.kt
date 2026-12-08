@@ -15,5 +15,5 @@ interface Downloader {
 
     suspend fun deleteItem(item: FindroidItem, source: FindroidSource)
 
-    suspend fun getProgress(downloadId: Long?): Pair<Int, Int>
+    suspend fun getProgress(downloadId: Long?): DownloadProgress
 }

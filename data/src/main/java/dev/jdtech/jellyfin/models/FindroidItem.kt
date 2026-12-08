@@ -2,6 +2,7 @@ package dev.jdtech.jellyfin.models
 
 import dev.jdtech.jellyfin.database.ServerDatabaseDao
 import dev.jdtech.jellyfin.repository.JellyfinRepository
+import java.io.File
 import java.util.UUID
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -47,5 +48,7 @@ fun FindroidItem.isDownloading(): Boolean {
 fun FindroidItem.isDownloaded(): Boolean {
     return sources
         .filter { it.type == FindroidSourceType.LOCAL }
-        .any { !it.path.endsWith(".download") }
+        .any {
+            !it.path.endsWith(".download") && File(it.path).isFile && File(it.path).length() > 0L
+        }
 }

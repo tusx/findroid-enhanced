@@ -58,6 +58,7 @@ import dev.jdtech.jellyfin.presentation.film.components.ItemTopBar
 import dev.jdtech.jellyfin.presentation.film.components.OverviewText
 import dev.jdtech.jellyfin.presentation.theme.FindroidTheme
 import dev.jdtech.jellyfin.presentation.theme.spacings
+import dev.jdtech.jellyfin.presentation.utils.LocalOfflineMode
 import dev.jdtech.jellyfin.presentation.utils.rememberSafePadding
 import dev.jdtech.jellyfin.utils.getShowDateString
 import java.util.UUID
@@ -73,11 +74,12 @@ fun ShowScreen(
     viewModel: ShowViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val isOfflineMode = LocalOfflineMode.current
     val uriHandler = LocalUriHandler.current
 
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(true) { viewModel.loadShow(showId = showId) }
+    LaunchedEffect(true) { viewModel.loadShow(showId = showId, localOnly = isOfflineMode) }
 
     ShowScreenLayout(
         state = state,
@@ -85,6 +87,7 @@ fun ShowScreen(
             when (action) {
                 is ShowAction.Play -> {
                     val intent = Intent(context, PlayerActivity::class.java)
+                    intent.putExtra("localOnly", isOfflineMode)
                     intent.putExtra("itemId", showId.toString())
                     intent.putExtra("itemKind", BaseItemKind.SERIES.serialName)
                     context.startActivity(intent)

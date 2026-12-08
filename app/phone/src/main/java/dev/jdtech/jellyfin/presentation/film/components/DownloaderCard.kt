@@ -1,6 +1,8 @@
 package dev.jdtech.jellyfin.presentation.film.components
 
 import android.app.DownloadManager
+import android.text.format.DateUtils
+import android.text.format.Formatter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,6 +38,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun DownloaderCard(state: DownloaderState, onCancelClick: () -> Unit, onRetryClick: () -> Unit) {
+    val context = LocalContext.current
     val animatedProgress by
         animateFloatAsState(
             targetValue = state.progress,
@@ -86,14 +90,17 @@ fun DownloaderCard(state: DownloaderState, onCancelClick: () -> Unit, onRetryCli
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text(
-                        text = animatedProgress.times(100).roundToInt().toString() + "%",
+                        text =
+                            if (state.progressKnown)
+                                animatedProgress.times(100).roundToInt().toString() + "%"
+                            else "—",
                         color = textColor,
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }
                 Spacer(Modifier.height(MaterialTheme.spacings.small))
-                when (state.status) {
-                    DownloadManager.STATUS_PENDING -> {
+                when {
+                    state.status == DownloadManager.STATUS_PENDING || !state.progressKnown -> {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     else -> {
@@ -106,6 +113,41 @@ fun DownloaderCard(state: DownloaderState, onCancelClick: () -> Unit, onRetryCli
                     }
                 }
                 Spacer(Modifier.height(MaterialTheme.spacings.small))
+                Text(
+                    text =
+                        state.totalBytes?.let {
+                            stringResource(
+                                CoreR.string.download_size_progress,
+                                Formatter.formatFileSize(context, state.bytesDownloaded),
+                                Formatter.formatFileSize(context, it),
+                            )
+                        }
+                            ?: stringResource(
+                                CoreR.string.download_size_unknown,
+                                Formatter.formatFileSize(context, state.bytesDownloaded),
+                            ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                state.bytesPerSecond?.let { speed ->
+                    Text(
+                        text =
+                            stringResource(
+                                CoreR.string.download_speed,
+                                Formatter.formatFileSize(context, speed),
+                            ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                state.etaSeconds?.let { seconds ->
+                    Text(
+                        text =
+                            stringResource(
+                                CoreR.string.download_eta,
+                                DateUtils.formatElapsedTime(seconds),
+                            ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 if (state.errorText != null) {
                     Text(
                         text = state.errorText!!.asString(),
@@ -117,7 +159,8 @@ fun DownloaderCard(state: DownloaderState, onCancelClick: () -> Unit, onRetryCli
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                 when (state.status) {
                     DownloadManager.STATUS_PENDING,
-                    DownloadManager.STATUS_RUNNING -> {
+                    DownloadManager.STATUS_RUNNING,
+                    DownloadManager.STATUS_PAUSED -> {
                         FilledTonalIconButton(onClick = onCancelClick) {
                             Icon(
                                 painter = painterResource(CoreR.drawable.ic_x),

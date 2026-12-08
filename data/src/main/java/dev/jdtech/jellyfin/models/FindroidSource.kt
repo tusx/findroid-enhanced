@@ -55,7 +55,15 @@ suspend fun FindroidSourceDto.toFindroidSource(
         path = path,
         size = File(path).length(),
         mediaStreams =
-            serverDatabaseDao.getMediaStreamsBySourceId(id).map { it.toFindroidMediaStream() },
+            serverDatabaseDao
+                .getMediaStreamsBySourceId(id)
+                .map { it.toFindroidMediaStream() }
+                .filter {
+                    !it.isExternal ||
+                        (!it.path.isNullOrBlank() &&
+                            !it.path!!.endsWith(".download") &&
+                            File(it.path!!).isFile)
+                },
         downloadId = downloadId,
     )
 }

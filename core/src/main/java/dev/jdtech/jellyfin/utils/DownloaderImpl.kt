@@ -45,17 +45,17 @@ class DownloaderImpl(
     private val jellyfinRepository: JellyfinRepository,
     private val appPreferences: AppPreferences,
     private val workManager: WorkManager,
+    private val downloadServerId: String? = null,
 ) : Downloader {
     private val downloadManager = context.getSystemService(DownloadManager::class.java)
 
-    // TODO: We should probably move most (if not all) code to a worker.
-    //  At this moment it is possible that some things are not downloaded due to the user leaving
-    //  the current screen
+    // Called by the persistent queue worker; preparation outlives the initiating screen.
     override suspend fun downloadItem(
         item: FindroidItem,
         sourceId: String,
         storageIndex: Int,
     ): Pair<Long, UiText?> = coroutineScope {
+        var startedDownloadId: Long? = null
         try {
             val source =
                 jellyfinRepository.getMediaSources(item.id, true).first { it.id == sourceId }
@@ -66,7 +66,7 @@ class DownloaderImpl(
                 } else {
                     null
                 }
-            val storageLocation = context.getExternalFilesDirs(null)[storageIndex]
+            val storageLocation = context.getExternalFilesDirs(null).getOrNull(storageIndex)
             if (
                 storageLocation == null ||
                     Environment.getExternalStorageState(storageLocation) !=
@@ -103,13 +103,13 @@ class DownloaderImpl(
                         DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED,
                     )
                     .setDestinationUri(path)
-            val downloadId = downloadManager.enqueue(request)
 
             when (item) {
                 is FindroidMovie -> {
                     database.insertMovie(
                         item.toFindroidMovieDto(
-                            appPreferences.getValue(appPreferences.currentServer),
+                            downloadServerId
+                                ?: appPreferences.getValue(appPreferences.currentServer),
                         ),
                     )
                 }
@@ -117,14 +117,16 @@ class DownloaderImpl(
                     val show = jellyfinRepository.getShow(item.seriesId)
                     database.insertShow(
                         show.toFindroidShowDto(
-                            appPreferences.getValue(appPreferences.currentServer),
+                            downloadServerId
+                                ?: appPreferences.getValue(appPreferences.currentServer),
                         ),
                     )
                     val season = jellyfinRepository.getSeason(item.seasonId)
                     database.insertSeason(season.toFindroidSeasonDto())
                     database.insertEpisode(
                         item.toFindroidEpisodeDto(
-                            appPreferences.getValue(appPreferences.currentServer),
+                            downloadServerId
+                                ?: appPreferences.getValue(appPreferences.currentServer),
                         ),
                     )
 
@@ -135,24 +137,44 @@ class DownloaderImpl(
 
             val sourceDto = source.toFindroidSourceDto(item.id, path.path.orEmpty())
 
-            database.insertSource(sourceDto.copy(downloadId = downloadId))
+            database.insertSource(sourceDto)
             database.insertUserData(item.toFindroidUserDataDto(jellyfinRepository.getUserId()))
-
-            downloadExternalMediaStreams(item, source, storageIndex)
 
             segments.forEach { database.insertSegment(it.toFindroidSegmentsDto(item.id)) }
 
             if (trickplayInfo != null) {
-                downloadTrickplayData(item.id, sourceId, trickplayInfo)
+                try {
+                    downloadTrickplayData(item.id, sourceId, trickplayInfo)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "Optional trickplay download failed")
+                }
             }
 
+            File(path.path.orEmpty()).parentFile?.mkdirs()
+            val downloadId = downloadManager.enqueue(request)
+            startedDownloadId = downloadId
+            database.insertSource(sourceDto.copy(downloadId = downloadId))
+            try {
+                downloadExternalMediaStreams(item, source, storageIndex)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Optional external media download failed")
+            }
             startImagesDownloader(item)
             return@coroutineScope Pair(downloadId, null)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // A stopped worker will recover its DownloadManager id from the database.
+            throw e
         } catch (e: Exception) {
-            try {
-                val source = jellyfinRepository.getMediaSources(item.id).first { it.id == sourceId }
-                deleteItem(item, source)
-            } catch (_: Exception) {}
+            startedDownloadId?.let { downloadManager.remove(it) }
+            val local =
+                database.getSources(item.id).firstOrNull {
+                    it.id == sourceId && it.path.endsWith(".download")
+                }
+            if (local != null) deleteItem(item, local.toFindroidSource(database))
             Timber.e(e)
             return@coroutineScope Pair(
                 -1,
@@ -200,6 +222,7 @@ class DownloaderImpl(
 
         val mediaStreams = database.getMediaStreamsBySourceId(source.id)
         for (mediaStream in mediaStreams) {
+            mediaStream.downloadId?.let { downloadManager.remove(it) }
             File(mediaStream.path).delete()
         }
         database.deleteMediaStreamsBySourceId(source.id)
@@ -210,53 +233,37 @@ class DownloaderImpl(
         File(context.filesDir, "images/${item.id}").deleteRecursively()
     }
 
-    override suspend fun getProgress(downloadId: Long?): Pair<Int, Int> {
-        var downloadStatus = -1
-        var progress = -1
-        if (downloadId == null) {
-            return Pair(downloadStatus, progress)
-        }
-        val query = DownloadManager.Query().setFilterById(downloadId)
-        downloadManager.query(query).use { cursor ->
-            if (cursor.moveToFirst()) {
-                downloadStatus =
-                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                when (downloadStatus) {
-                    DownloadManager.STATUS_RUNNING -> {
-                        val totalBytes =
-                            cursor.getLong(
-                                cursor.getColumnIndexOrThrow(
-                                    DownloadManager.COLUMN_TOTAL_SIZE_BYTES,
-                                ),
-                            )
-                        if (totalBytes > 0) {
-                            val downloadedBytes =
-                                cursor.getLong(
-                                    cursor.getColumnIndexOrThrow(
-                                        DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR,
-                                    ),
-                                )
-                            progress = downloadedBytes.times(100).div(totalBytes).toInt()
-                        }
-                    }
-
-                    DownloadManager.STATUS_SUCCESSFUL -> {
-                        progress = 100
-                    }
+    override suspend fun getProgress(downloadId: Long?): DownloadProgress =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (downloadId == null) return@withContext DownloadProgress()
+            downloadManager.query(DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
+                if (!cursor.moveToFirst()) {
+                    return@withContext DownloadProgress(status = DownloadManager.STATUS_FAILED)
                 }
-            } else {
-                downloadStatus = DownloadManager.STATUS_FAILED
+                val status =
+                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                val bytes =
+                    cursor.getLong(
+                        cursor.getColumnIndexOrThrow(
+                            DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR,
+                        ),
+                    )
+                val total =
+                    cursor.getLong(
+                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES),
+                    )
+                val reason =
+                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                DownloadProgress(status, bytes.coerceAtLeast(0L), total.takeIf { it > 0L }, reason)
             }
         }
-        return Pair(downloadStatus, progress)
-    }
 
     private suspend fun downloadExternalMediaStreams(
         item: FindroidItem,
         source: FindroidSource,
         storageIndex: Int = 0,
     ) {
-        val storageLocation = context.getExternalFilesDirs(null)[storageIndex]
+        val storageLocation = context.getExternalFilesDirs(null).getOrNull(storageIndex)
         for (mediaStream in source.mediaStreams.filter { it.isExternal }) {
             val id = UUID.randomUUID()
             val streamPath =

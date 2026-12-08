@@ -7,6 +7,7 @@ import dev.jdtech.jellyfin.film.domain.VideoMetadataParser
 import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItemPerson
 import dev.jdtech.jellyfin.repository.JellyfinRepository
+import dev.jdtech.jellyfin.repository.JellyfinRepositoryOfflineImpl
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import java.util.UUID
 import javax.inject.Inject
@@ -22,19 +23,25 @@ class EpisodeViewModel
 @Inject
 constructor(
     private val repository: JellyfinRepository,
+    private val offlineRepository: JellyfinRepositoryOfflineImpl,
     private val appPreferences: AppPreferences,
     private val videoMetadataParser: VideoMetadataParser,
 ) : ViewModel() {
+    private var useLocalData = false
+    private val itemRepository: JellyfinRepository
+        get() = if (useLocalData) offlineRepository else repository
+
     private val _state = MutableStateFlow(EpisodeState())
     val state = _state.asStateFlow()
 
     lateinit var episodeId: UUID
 
-    fun loadEpisode(episodeId: UUID) {
+    fun loadEpisode(episodeId: UUID, localOnly: Boolean = useLocalData) {
+        useLocalData = localOnly
         this.episodeId = episodeId
         viewModelScope.launch {
             try {
-                val episode = repository.getEpisode(episodeId)
+                val episode = itemRepository.getEpisode(episodeId)
                 val videoMetadata = videoMetadataParser.parse(episode.sources.first())
                 val actors = getActors(episode)
                 val displayExtraInfo = appPreferences.getValue(appPreferences.displayExtraInfo)
@@ -65,25 +72,25 @@ constructor(
         when (action) {
             is EpisodeAction.MarkAsPlayed -> {
                 viewModelScope.launch {
-                    repository.markAsPlayed(episodeId)
+                    itemRepository.markAsPlayed(episodeId)
                     loadEpisode(episodeId)
                 }
             }
             is EpisodeAction.UnmarkAsPlayed -> {
                 viewModelScope.launch {
-                    repository.markAsUnplayed(episodeId)
+                    itemRepository.markAsUnplayed(episodeId)
                     loadEpisode(episodeId)
                 }
             }
             is EpisodeAction.MarkAsFavorite -> {
                 viewModelScope.launch {
-                    repository.markAsFavorite(episodeId)
+                    itemRepository.markAsFavorite(episodeId)
                     loadEpisode(episodeId)
                 }
             }
             is EpisodeAction.UnmarkAsFavorite -> {
                 viewModelScope.launch {
-                    repository.unmarkAsFavorite(episodeId)
+                    itemRepository.unmarkAsFavorite(episodeId)
                     loadEpisode(episodeId)
                 }
             }

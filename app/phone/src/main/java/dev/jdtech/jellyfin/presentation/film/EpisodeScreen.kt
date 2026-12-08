@@ -79,7 +79,7 @@ fun EpisodeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val downloaderState by downloaderViewModel.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(true) { viewModel.loadEpisode(episodeId = episodeId) }
+    LaunchedEffect(true) { viewModel.loadEpisode(episodeId = episodeId, localOnly = isOfflineMode) }
 
     LaunchedEffect(state.episode) {
         state.episode?.let { episode -> downloaderViewModel.update(episode) }
@@ -88,13 +88,13 @@ fun EpisodeScreen(
     ObserveAsEvents(downloaderViewModel.events) { event ->
         when (event) {
             is DownloaderEvent.Successful -> {
-                viewModel.loadEpisode(episodeId = episodeId)
+                viewModel.loadEpisode(episodeId = episodeId, localOnly = isOfflineMode)
             }
             is DownloaderEvent.Deleted -> {
                 if (isOfflineMode) {
                     navigateBack()
                 } else {
-                    viewModel.loadEpisode(episodeId = episodeId)
+                    viewModel.loadEpisode(episodeId = episodeId, localOnly = isOfflineMode)
                 }
             }
         }
@@ -107,6 +107,7 @@ fun EpisodeScreen(
             when (action) {
                 is EpisodeAction.Play -> {
                     val intent = Intent(context, PlayerActivity::class.java)
+                    intent.putExtra("localOnly", isOfflineMode)
                     intent.putExtra("itemId", episodeId.toString())
                     intent.putExtra("itemKind", BaseItemKind.EPISODE.serialName)
                     intent.putExtra("startFromBeginning", action.startFromBeginning)

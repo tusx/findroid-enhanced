@@ -328,6 +328,7 @@ class PlayerActivity : BasePlayerActivity() {
             itemId = itemId,
             itemKind = itemKind ?: "",
             startFromBeginning = startFromBeginning,
+            localOnly = intent.getBooleanExtra("localOnly", false),
         )
         hideSystemUI()
     }
@@ -344,6 +345,7 @@ class PlayerActivity : BasePlayerActivity() {
             itemId = itemId,
             itemKind = itemKind ?: "",
             startFromBeginning = startFromBeginning,
+            localOnly = intent.getBooleanExtra("localOnly", false),
         )
     }
 

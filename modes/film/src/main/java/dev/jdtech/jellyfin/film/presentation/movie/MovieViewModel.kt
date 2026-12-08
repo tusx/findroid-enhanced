@@ -7,6 +7,7 @@ import dev.jdtech.jellyfin.film.domain.VideoMetadataParser
 import dev.jdtech.jellyfin.models.FindroidItemPerson
 import dev.jdtech.jellyfin.models.FindroidMovie
 import dev.jdtech.jellyfin.repository.JellyfinRepository
+import dev.jdtech.jellyfin.repository.JellyfinRepositoryOfflineImpl
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import java.util.UUID
 import javax.inject.Inject
@@ -22,19 +23,25 @@ class MovieViewModel
 @Inject
 constructor(
     private val repository: JellyfinRepository,
+    private val offlineRepository: JellyfinRepositoryOfflineImpl,
     private val appPreferences: AppPreferences,
     private val videoMetadataParser: VideoMetadataParser,
 ) : ViewModel() {
+    private var useLocalData = false
+    private val itemRepository: JellyfinRepository
+        get() = if (useLocalData) offlineRepository else repository
+
     private val _state = MutableStateFlow(MovieState())
     val state = _state.asStateFlow()
 
     lateinit var movieId: UUID
 
-    fun loadMovie(movieId: UUID) {
+    fun loadMovie(movieId: UUID, localOnly: Boolean = useLocalData) {
+        useLocalData = localOnly
         this.movieId = movieId
         viewModelScope.launch {
             try {
-                val movie = repository.getMovie(movieId)
+                val movie = itemRepository.getMovie(movieId)
                 val videoMetadata = videoMetadataParser.parse(movie.sources.first())
                 val actors = getActors(movie)
                 val director = getDirector(movie)
@@ -81,25 +88,25 @@ constructor(
         when (action) {
             is MovieAction.MarkAsPlayed -> {
                 viewModelScope.launch {
-                    repository.markAsPlayed(movieId)
+                    itemRepository.markAsPlayed(movieId)
                     loadMovie(movieId)
                 }
             }
             is MovieAction.UnmarkAsPlayed -> {
                 viewModelScope.launch {
-                    repository.markAsUnplayed(movieId)
+                    itemRepository.markAsUnplayed(movieId)
                     loadMovie(movieId)
                 }
             }
             is MovieAction.MarkAsFavorite -> {
                 viewModelScope.launch {
-                    repository.markAsFavorite(movieId)
+                    itemRepository.markAsFavorite(movieId)
                     loadMovie(movieId)
                 }
             }
             is MovieAction.UnmarkAsFavorite -> {
                 viewModelScope.launch {
-                    repository.unmarkAsFavorite(movieId)
+                    itemRepository.unmarkAsFavorite(movieId)
                     loadMovie(movieId)
                 }
             }

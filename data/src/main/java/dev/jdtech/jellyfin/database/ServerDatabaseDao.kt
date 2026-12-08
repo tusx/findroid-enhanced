@@ -6,6 +6,7 @@ import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Transaction
 import androidx.room3.Update
+import dev.jdtech.jellyfin.models.DownloadQueueEntry
 import dev.jdtech.jellyfin.models.FindroidEpisodeDto
 import dev.jdtech.jellyfin.models.FindroidMediaStreamDto
 import dev.jdtech.jellyfin.models.FindroidMovieDto
@@ -26,6 +27,45 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ServerDatabaseDao {
+    @Query(
+        "UPDATE download_queue SET state = :state, downloadId = :downloadId, attempts = :attempts, error = :error WHERE serverId = :serverId AND userId = :userId AND itemId = :itemId AND createdAt = :createdAt AND state != 'cancelled'",
+    )
+    suspend fun updateDownloadQueueState(
+        serverId: String,
+        userId: UUID,
+        itemId: UUID,
+        createdAt: Long,
+        state: String,
+        downloadId: Long?,
+        attempts: Int,
+        error: String?,
+    ): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putDownloadQueueEntry(entry: DownloadQueueEntry)
+
+    @Query(
+        "SELECT * FROM download_queue WHERE state IN ('queued', 'running') ORDER BY createdAt, position LIMIT 1",
+    )
+    suspend fun getNextDownloadQueueEntry(): DownloadQueueEntry?
+
+    @Query(
+        "SELECT * FROM download_queue WHERE serverId = :serverId AND userId = :userId AND itemId = :itemId",
+    )
+    suspend fun getDownloadQueueEntry(
+        serverId: String,
+        userId: UUID,
+        itemId: UUID,
+    ): DownloadQueueEntry?
+
+    @Query(
+        "SELECT * FROM download_queue WHERE serverId = :serverId AND userId = :userId ORDER BY createdAt, position",
+    )
+    suspend fun getDownloadQueueEntries(serverId: String, userId: UUID): List<DownloadQueueEntry>
+
+    @Query("SELECT * FROM sources WHERE path LIKE '%.download'")
+    suspend fun getIncompleteDownloadSources(): List<FindroidSourceDto>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertServer(server: Server)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

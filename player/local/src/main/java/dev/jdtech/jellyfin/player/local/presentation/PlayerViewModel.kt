@@ -26,6 +26,7 @@ import dev.jdtech.jellyfin.player.local.R
 import dev.jdtech.jellyfin.player.local.domain.PlaylistManager
 import dev.jdtech.jellyfin.player.local.mpv.MPVPlayer
 import dev.jdtech.jellyfin.repository.JellyfinRepository
+import dev.jdtech.jellyfin.repository.JellyfinRepositoryOfflineImpl
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
 import dev.jdtech.jellyfin.settings.domain.Constants
 import java.util.UUID
@@ -51,10 +52,15 @@ class PlayerViewModel
 constructor(
     private val application: Application,
     private val playlistManager: PlaylistManager,
-    private val repository: JellyfinRepository,
+    private val onlineRepository: JellyfinRepository,
+    private val offlineRepository: JellyfinRepositoryOfflineImpl,
     private val appPreferences: AppPreferences,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel(), Player.Listener {
+    private var useLocalData = false
+    private val repository: JellyfinRepository
+        get() = if (useLocalData) offlineRepository else onlineRepository
+
     val player: Player
 
     private val _uiState =
@@ -174,7 +180,13 @@ constructor(
             }
     }
 
-    fun initializePlayer(itemId: UUID, itemKind: String, startFromBeginning: Boolean) {
+    fun initializePlayer(
+        itemId: UUID,
+        itemKind: String,
+        startFromBeginning: Boolean,
+        localOnly: Boolean = false,
+    ) {
+        useLocalData = localOnly
         player.addListener(this)
 
         viewModelScope.launch {
@@ -185,6 +197,7 @@ constructor(
                         itemKind = BaseItemKind.fromName(itemKind),
                         mediaSourceIndex = null,
                         startFromBeginning = startFromBeginning,
+                        localOnly = localOnly,
                     )
                 } catch (e: Exception) {
                     Timber.e(e)

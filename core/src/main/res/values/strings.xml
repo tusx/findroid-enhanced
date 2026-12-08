@@ -109,4 +109,15 @@
     <string name="download_paused">Paused</string>
     <string name="download_downloading">Downloading…</string>
     <string name="download_failed">Failed to download</string>
+    <string name="download_size_progress">%1$s of %2$s</string>
+    <string name="download_size_unknown">%1$s downloaded · total size unknown</string>
+    <string name="download_speed">%1$s/s</string>
+    <string name="download_eta">%1$s remaining (estimated)</string>
+    <string name="download_season">Download season</string>
+    <string name="download_queue_cancel">Cancel remaining downloads</string>
+    <string name="download_queue_retry">Retry failed downloads</string>
+    <string name="download_queue_summary">%1$d of %2$d episodes downloaded</string>
+    <string name="download_queue_waiting">Queued</string>
+    <string name="download_queue_empty">No downloadable episodes</string>
+    <string name="download_transfer_error">Download failed (code %1$d)</string>
 </resources>

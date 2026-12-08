@@ -7,6 +7,7 @@ import dev.jdtech.jellyfin.models.FindroidEpisode
 import dev.jdtech.jellyfin.models.FindroidItemPerson
 import dev.jdtech.jellyfin.models.FindroidShow
 import dev.jdtech.jellyfin.repository.JellyfinRepository
+import dev.jdtech.jellyfin.repository.JellyfinRepositoryOfflineImpl
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -17,19 +18,29 @@ import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.api.PersonKind
 
 @HiltViewModel
-class ShowViewModel @Inject constructor(private val repository: JellyfinRepository) : ViewModel() {
+class ShowViewModel
+@Inject
+constructor(
+    private val repository: JellyfinRepository,
+    private val offlineRepository: JellyfinRepositoryOfflineImpl,
+) : ViewModel() {
+    private var useLocalData = false
+    private val itemRepository: JellyfinRepository
+        get() = if (useLocalData) offlineRepository else repository
+
     private val _state = MutableStateFlow(ShowState())
     val state = _state.asStateFlow()
 
     lateinit var showId: UUID
 
-    fun loadShow(showId: UUID) {
+    fun loadShow(showId: UUID, localOnly: Boolean = useLocalData) {
+        useLocalData = localOnly
         this.showId = showId
         viewModelScope.launch {
             try {
-                val show = repository.getShow(showId)
+                val show = itemRepository.getShow(showId)
                 val nextUp = getNextUp(showId)
-                val seasons = repository.getSeasons(showId)
+                val seasons = itemRepository.getSeasons(showId)
                 val actors = getActors(show)
                 val director = getDirector(show)
                 val writers = getWriters(show)
@@ -50,7 +61,7 @@ class ShowViewModel @Inject constructor(private val repository: JellyfinReposito
     }
 
     private suspend fun getNextUp(showId: UUID): FindroidEpisode? {
-        val nextUpItems = repository.getNextUp(showId)
+        val nextUpItems = itemRepository.getNextUp(showId)
         return nextUpItems.getOrNull(0)
     }
 
@@ -79,25 +90,25 @@ class ShowViewModel @Inject constructor(private val repository: JellyfinReposito
         when (action) {
             is ShowAction.MarkAsPlayed -> {
                 viewModelScope.launch {
-                    repository.markAsPlayed(showId)
+                    itemRepository.markAsPlayed(showId)
                     loadShow(showId)
                 }
             }
             is ShowAction.UnmarkAsPlayed -> {
                 viewModelScope.launch {
-                    repository.markAsUnplayed(showId)
+                    itemRepository.markAsUnplayed(showId)
                     loadShow(showId)
                 }
             }
             is ShowAction.MarkAsFavorite -> {
                 viewModelScope.launch {
-                    repository.markAsFavorite(showId)
+                    itemRepository.markAsFavorite(showId)
                     loadShow(showId)
                 }
             }
             is ShowAction.UnmarkAsFavorite -> {
                 viewModelScope.launch {
-                    repository.unmarkAsFavorite(showId)
+                    itemRepository.unmarkAsFavorite(showId)
                     loadShow(showId)
                 }
             }

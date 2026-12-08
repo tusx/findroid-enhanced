@@ -15,6 +15,7 @@ import dev.jdtech.jellyfin.models.FindroidShow
 import dev.jdtech.jellyfin.models.FindroidSource
 import dev.jdtech.jellyfin.models.SortBy
 import dev.jdtech.jellyfin.models.SortOrder
+import dev.jdtech.jellyfin.models.isDownloaded
 import dev.jdtech.jellyfin.models.toFindroidEpisode
 import dev.jdtech.jellyfin.models.toFindroidMovie
 import dev.jdtech.jellyfin.models.toFindroidSeason
@@ -172,9 +173,13 @@ class JellyfinRepositoryOfflineImpl(
                     .filter { if (seriesId != null) it.id == seriesId else true }
             for (show in shows) {
                 val episodes =
-                    database.getEpisodesByShowId(show.id).map {
-                        it.toFindroidEpisode(database, jellyfinApi.userId!!)
-                    }
+                    database
+                        .getEpisodesByShowId(show.id)
+                        .map {
+                            it.toFindroidEpisode(database, jellyfinApi.userId!!)
+                        }
+                        .filter { it.isDownloaded() }
+                if (episodes.isEmpty()) continue
                 val indexOfLastPlayed = episodes.indexOfLast { it.played }
                 if (indexOfLastPlayed == -1) {
                     result.add(episodes.first())
@@ -196,16 +201,26 @@ class JellyfinRepositoryOfflineImpl(
     ): List<FindroidEpisode> =
         withContext(Dispatchers.IO) {
             val items =
-                database.getEpisodesBySeasonId(seasonId).map {
-                    it.toFindroidEpisode(database, jellyfinApi.userId!!)
-                }
+                database
+                    .getEpisodesBySeasonId(seasonId)
+                    .map {
+                        it.toFindroidEpisode(database, jellyfinApi.userId!!)
+                    }
+                    .filter { it.isDownloaded() }
             if (startItemId != null) return@withContext items.dropWhile { it.id != startItemId }
             items
         }
 
     override suspend fun getMediaSources(itemId: UUID, includePath: Boolean): List<FindroidSource> =
         withContext(Dispatchers.IO) {
-            database.getSources(itemId).map { it.toFindroidSource(database) }
+            database
+                .getSources(itemId)
+                .filter {
+                    !it.path.endsWith(".download") &&
+                        java.io.File(it.path).isFile &&
+                        java.io.File(it.path).length() > 0L
+                }
+                .map { it.toFindroidSource(database) }
         }
 
     override suspend fun getStreamUrl(itemId: UUID, mediaSourceId: String): String {
