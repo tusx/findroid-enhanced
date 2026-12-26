@@ -1,0 +1,46 @@
+name: Findroid Enhanced Latest
+on:
+  release:
+    types: [published, released]
+  # Releases created with GITHUB_TOKEN may not generate another workflow event.
+  schedule:
+    - cron: '13 7 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'To publish a reviewed draft, enter its Enhanced version (1.0.0). Leave blank to reconcile published versions only.'
+        type: string
+      checksums:
+        description: 'For publication, enter the SHA-256 of the reviewed SHA256SUMS file for the tested, signed APKs'
+        type: string
+permissions: {}
+concurrency:
+  group: findroid-enhanced-release
+  cancel-in-progress: false
+jobs:
+  latest:
+    if: >-
+      github.repository == 'tusx/findroid-enhanced' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease &&
+        !github.event.release.draft && startsWith(github.event.release.tag_name, 'enhanced-v')) ||
+       (github.ref == 'refs/heads/main' && github.ref_protected &&
+        (github.event_name == 'schedule' ||
+         (github.event_name == 'workflow_dispatch' && github.actor == 'tusx' && github.triggering_actor == 'tusx'))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          fetch-depth: 0
+          sparse-checkout: .github/scripts
+      - name: Publish only with owner confirmation and verify the Latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          CHECKSUMS: ${{ inputs.checksums }}
+        run: python3 -IB .github/scripts/latest.py
