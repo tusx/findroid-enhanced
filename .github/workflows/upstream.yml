@@ -1,0 +1,49 @@
+name: Findroid upstream sync
+on:
+  schedule:
+    - cron: '41 6 * * *'
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: 'Check the proposed merge without creating a branch or PR'
+        type: boolean
+        default: true
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+    branches: ['sync/findroid-*']
+permissions: {}
+concurrency:
+  group: findroid-upstream
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: >-
+      github.repository == 'tusx/findroid-enhanced' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && github.run_attempt == 1 &&
+      ((github.event_name == 'workflow_dispatch' && github.actor == 'tusx') ||
+       (vars.FINDROID_AUTO_SYNC == 'true' &&
+        (github.event_name == 'schedule' ||
+         (github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'workflow_dispatch' &&
+          github.event.workflow_run.actor.login == 'github-actions[bot]' &&
+          github.event.workflow_run.head_repository.full_name == github.repository))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      # Run only reviewed main code. Never check out or execute upstream in this job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Plan, validate or merge the exact tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENABLED: ${{ vars.FINDROID_AUTO_SYNC }}
+          PREVIEW: ${{ inputs.preview || false }}
+        run: python3 -IB .github/scripts/upstream.py

@@ -1,0 +1,44 @@
+name: Draft Findroid Enhanced release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Enhanced version, for example 1.0.0'
+        required: true
+        type: string
+      summary:
+        description: 'What changes for users in this release?'
+        required: true
+        type: string
+      testing:
+        description: 'Device checks and results'
+        required: true
+        type: string
+      limitations:
+        description: 'Known issues or migration advice'
+        type: string
+permissions: {}
+jobs:
+  draft:
+    if: >-
+      github.repository == 'tusx/findroid-enhanced' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && github.actor == 'tusx' && github.triggering_actor == 'tusx'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    concurrency: findroid-enhanced-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Create editable draft after a successful main build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SUMMARY: ${{ inputs.summary }}
+          TESTING: ${{ inputs.testing }}
+          LIMITATIONS: ${{ inputs.limitations }}
+        run: python3 -IB .github/scripts/release.py

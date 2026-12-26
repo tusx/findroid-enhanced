@@ -1,0 +1,13 @@
+/.github/                  @tusx
+/gradle/                   @tusx
+/buildSrc/                 @tusx
+/gradlew*                  @tusx
+*.gradle                   @tusx
+*.gradle.kts               @tusx
+*.properties               @tusx
+*.toml                     @tusx
+/fastlane/                 @tusx
+/Gemfile*                  @tusx
+**/AndroidManifest.xml     @tusx
+/.gitattributes            @tusx
+/.gitmodules               @tusx

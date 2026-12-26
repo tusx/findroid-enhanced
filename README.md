@@ -33,6 +33,23 @@ Findroid Enhanced releases are experimental, unofficial builds of this fork, not
 
 The store links in the upstream section below install the original Findroid app, not this fork.
 
+## Updates and release notes
+
+[Findroid upstream sync](https://github.com/tusx/findroid-enhanced/actions/workflows/upstream.yml) checks the original Findroid main branch daily. **Run workflow** on main with Preview checked to inspect without writing. The reviewed workflow handles app sources and resources only. It preserves Enhanced history and stops for conflicts, tests, build changes, workflows, manifests and unusual paths. Review those updates manually.
+
+Eligible updates get a separate branch. Build runs formatting, core tests and debug assembly without signing or write access. A successful test triggers another check of the branch, merge tree, upstream and current protected main. Only then can the bot open a PR and request a normal merge of that exact commit. Any pending review or missing check requires human attention. There is no automatic APK publication.
+
+- To stop a running sync, cancel its run and any dispatched Build. To pause future imports, use **… → Disable workflow** on Findroid upstream sync. Use **Enable workflow** to resume. You can also set the Actions variable `FINDROID_AUTO_SYNC` to `false` to retain manual previews. Restore `true` to resume.
+- For permanent removal, delete `.github/workflows/upstream.yml` through a reviewed PR. The independent Build and release workflows stay available.
+- To recover from a regression, pause sync first. Open the merged sync PR, use **Revert**, test the new PR and merge after review. Keep the last working signed APK and user data. A revert preserves Git ancestry, so review the corrective changes before reintroducing reverted code. If a candidate was blocked, inspect the branch and PR before manually retrying. New main or upstream commits create a fresh candidate.
+- Keep strict **Assemble** checks from GitHub Actions, code owner reviews, stale review dismissal and repository auto-merge on. The active main ruleset is checked at runtime. GitHub groups permission to create and approve PRs in one setting. The sync workflow creates PRs and never approves them.
+
+### Prepare an editable release
+
+1. After the main Build passes and device checks are complete, run [Draft Findroid Enhanced release](https://github.com/tusx/findroid-enhanced/actions/workflows/release-draft.yml) on main as the owner. Enter the version without a prefix, a summary, test results and any limitations. Start at 1.0.0. A custom release advances the first number, an upstream update the second, and a fix the last. Reset the numbers to the right.
+2. Open [Releases](https://github.com/tusx/findroid-enhanced/releases) and edit the draft. It lists up to 40 recent first-parent changes with a full comparison since the last published Enhanced version. The first release starts from the fork point. Edit [the template](.github/release-template.md) to change all future drafts. For a fully manual release use **Generate release notes** with [these categories](.github/release.yml).
+3. Check the commit, attach the separately verified and signed APKs and their SHA-256 checksums, and review upgrade and recovery instructions. Keep previews marked as pre-releases. Publish only after device tests. Enhanced tags start with `enhanced-v` to avoid triggering the upstream Play Store workflow. Editing a draft does not sign or upload apps.
+
 ## Validation
 
 Before the latest upstream merge, the phone Libre debug APK built successfully and 22 core unit tests passed. The newly synced branch still needs a fresh build and regression test before an APK preview is published. Live device checks cover progress, season queue completion, cancellation cleanup, local-player loading in the app's Offline Mode, and distinct status icons. Testing with both network connections disabled, startup connection failure, and queue recovery across restarts is still pending. This is an experimental build, not a stable release.

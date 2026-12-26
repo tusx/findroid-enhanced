@@ -1,0 +1,14 @@
+changelog:
+  categories:
+    - title: Security and fixes
+      labels: [security, bug, hotfix]
+    - title: Downloads and offline playback
+      labels: [downloads, offline, playback]
+    - title: Improvements
+      labels: [enhancement, feature, accessibility]
+    - title: Upstream and libraries
+      labels: [upstream, dependencies]
+    - title: Build and release tools
+      labels: [ci, build, release]
+    - title: Other changes
+      labels: ['*']
