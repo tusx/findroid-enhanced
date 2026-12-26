@@ -122,7 +122,12 @@ def land(base, upstream, tree, branch, run):
         raise ValueError("Review pending checks or required approvals on the PR.")
     protected(base)
     require(api("repos/" + UPSTREAM + "/commits/main")["sha"] == upstream)
-    require(api(path + "/merge", "PUT", sha=sha, merge_method="merge")["merged"])
+    result = api(path + "/merge", "PUT", sha=sha, merge_method="merge")
+    require(result["merged"])
+    # A token-created merge may have no push-triggered main run. The draft gate
+    # requires verification at the final merged SHA, not just the candidate.
+    require(api(ROOT + "/commits/main")["sha"] == result["sha"])
+    api(ROOT + "/actions/workflows/build.yaml/dispatches", "POST", ref="main")
     print("Merged tested source through PR", pr["number"])
 
 
