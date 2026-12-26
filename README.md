@@ -13,9 +13,29 @@ An experimental fork of [Findroid](https://github.com/jarnedemeulemeester/findro
 
 Debug builds use the separate **Findroid Test** app identity. The download engine remains Android DownloadManager; manual download pause/resume is not included. Folder selection, readable download filenames, download quality selection, and automatic playback recovery are not implemented.
 
+## Install preview builds
+
+Findroid Enhanced releases are experimental, unofficial builds of this fork, not upstream Findroid releases. New fork builds will be marked **Pre-release** on [GitHub Releases](https://github.com/tusx/findroid-enhanced/releases), with a separate fork-specific tag and APK asset. Upstream tags are retained for reference. **No fork APK release is published yet**; follow the release page for the first downloadable preview.
+
+### Option 1: Obtainium (recommended for preview updates)
+
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium/releases).
+2. Open **Add app** and enter `https://github.com/tusx/findroid-enhanced` as the app source URL.
+3. Enable **Include pre-releases** in the GitHub source options.
+4. Once a preview with an APK asset is available, add the app and install the APK matching your device. Obtainium can then check for newer previews.
+
+### Option 2: Direct APK download
+
+1. Open [Findroid Enhanced releases](https://github.com/tusx/findroid-enhanced/releases).
+2. Select the newest fork-specific pre-release and expand **Assets**.
+3. Download the appropriate `.apk` (not the source-code ZIP) and open it in Android's installer. Allow installation from that trusted source only if Android prompts you.
+4. For updates, use a compatible APK signed with the same signing key. Do not uninstall an existing app without backing up its data.
+
+The store links in the upstream section below install the original Findroid app, not this fork.
+
 ## Validation
 
-The phone Libre debug APK builds successfully, and 22 core unit tests pass. Live device checks cover progress, season queue completion, cancellation cleanup, local-player loading in the app's Offline Mode, and distinct status icons. Testing with both network connections disabled, startup connection failure, and queue recovery across restarts is still pending. This is an experimental build, not a stable release.
+Before the latest upstream merge, the phone Libre debug APK built successfully and 22 core unit tests passed. The newly synced branch still needs a fresh build and regression test before an APK preview is published. Live device checks cover progress, season queue completion, cancellation cleanup, local-player loading in the app's Offline Mode, and distinct status icons. Testing with both network connections disabled, startup connection failure, and queue recovery across restarts is still pending. This is an experimental build, not a stable release.
 
 The upstream project documentation, credits, and licensing information follow. Store links below refer to the upstream app.
 
